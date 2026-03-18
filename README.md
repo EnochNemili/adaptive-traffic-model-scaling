@@ -1,10 +1,10 @@
 # Adaptive Traffic Model Scaling
 
-Model scaling analysis for adaptive traffic monitoring — evaluating the trade-off between YOLO model size, detection accuracy, and inference time across different scene complexities.
+Model scaling analysis for adaptive traffic monitoring for evaluating the trade-off between YOLO model size, detection accuracy, and inference time across different scene complexities.
 
 ## Motivation
 
-Edge cloud systems for smart transportation need to allocate compute resources dynamically. A camera monitoring an empty intersection during clear weather doesn't need the same model as one monitoring a busy junction in a rainstorm. This project provides experimental evidence that smaller models perform nearly as well as larger ones in simple scenes, while complex scenes benefit significantly from scaling up — justifying adaptive model selection based on real-time conditions.
+Edge cloud systems for smart transportation need to allocate compute resources dynamically. A camera monitoring an empty intersection during clear weather doesn't need the same model as one monitoring a busy junction in a rainstorm. This project provides experimental evidence that smaller models perform nearly as well as larger ones in simple scenes, while complex scenes benefit significantly from scaling up, justifying adaptive model selection based on real-time conditions.
 
 ## Repository Structure
 
