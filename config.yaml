@@ -1,0 +1,24 @@
+# Model scaling evaluation configuration
+
+models:
+  yolov8:
+    - yolov8n.pt
+    - yolov8s.pt
+    - yolov8m.pt
+    - yolov8l.pt
+
+datasets:
+  trafficcam:
+    low: datasets/TrafficCAM/raw/Complexity/Low_Complexity/Low_All
+    high: datasets/TrafficCAM/raw/Complexity/High_Complexity/High_All
+  dawn:
+    low: datasets/DAWNDataset/Low_Complexity
+    high: datasets/DAWNDataset/High_Complexity
+
+evaluation:
+  confidence_threshold: 0.25
+  iou_threshold: 0.5
+  vehicle_classes: [2, 3, 5, 7]  # car, motorcycle, bus, truck
+
+results_dir: results
+plots_dir: plots/output
