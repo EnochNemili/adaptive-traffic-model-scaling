@@ -1,26 +1,52 @@
-import matplotlib.pyplot as plt
-import os
+"""
+F1 vs Inference Time tradeoff plots.
 
-OUTPUT_DIR = "figure_yolo_final"
+Reads from results/eval_results.json. Generates tightly-styled plots
+matching the format used in the NSF proposal (Figure 5).
+
+Usage:
+    python plots/plot_f1_vs_time.py
+"""
+
+import os
+import sys
+import json
+import matplotlib.pyplot as plt
+import yaml
+
+# ===============================
+# LOAD CONFIG
+# ===============================
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+CONFIG_PATH = os.path.join(PROJECT_ROOT, "config.yaml")
+
+with open(CONFIG_PATH, "r") as f:
+    config = yaml.safe_load(f)
+
+RESULTS_PATH = os.path.join(PROJECT_ROOT, config["results_dir"], "eval_results.json")
+OUTPUT_DIR = os.path.join(PROJECT_ROOT, config.get("plots_dir", "plots/output"))
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-# --------------------------
-# DATA (From your evaluation)
-# --------------------------
+# ===============================
+# LOAD RESULTS
+# ===============================
 
-# LOW COMPLEXITY
-yolo26_time_low = [16.2, 33.3, 67.0, 85.7]
-yolo26_f1_low   = [0.7113, 0.7742, 0.7560, 0.7376]
+def load_results():
+    if not os.path.exists(RESULTS_PATH):
+        print(f"ERROR: No cached results at {RESULTS_PATH}")
+        print("Run 'python evaluation/run_eval.py' first.")
+        sys.exit(1)
+    with open(RESULTS_PATH, "r") as f:
+        return json.load(f)
 
-yolo8_time_low  = [16.2, 32.5, 67.6, 121.6]
-yolo8_f1_low    = [0.7492, 0.7488, 0.7560, 0.7453]
+# ===============================
+# PLOTTING (NSF proposal style)
+# ===============================
 
-# HIGH COMPLEXITY
-yolo26_time_high = [15.9, 30.3, 63.8, 80.0]
-yolo26_f1_high   = [0.3940, 0.4931, 0.5735, 0.5758]
-
-yolo8_time_high  = [16.6, 30.6, 64.5, 112.0]
-yolo8_f1_high    = [0.4271, 0.5142, 0.5623, 0.5768]
+SIZES = ["n", "s", "m", "l"]
+SIZE_MARKERS = {"n": "N", "s": "S", "m": "M", "l": "L"}
 
 plt.rcParams.update({
     "axes.edgecolor": "#000000",
@@ -33,70 +59,82 @@ plt.rcParams.update({
     "figure.facecolor": "white",
 })
 
-def plot_graph(x1, y1, x2, y2, title, filename, y_min, y_max):
-    fig, ax = plt.subplots(figsize=(6, 5))
 
-    # YOLOv26
-    ax.plot(
-        x1, y1,
-        "-o",
-        color="#033C5A",
-        linewidth=2,
-        markersize=6,
-        label="YOLOv26"
-    )
+def get_data(results, dataset, split, prefix):
+    """Extract (times, f1s) for a model family, ordered N→L."""
+    times, f1s = [], []
+    for s in SIZES:
+        key = f"{prefix}{s}_{dataset}_{split}"
+        if key not in results:
+            return None, None
+        times.append(results[key]["avg_inference_ms"])
+        f1s.append(results[key]["f1"])
+    return times, f1s
 
-    # YOLOv8
-    ax.plot(
-        x2, y2,
-        "-o",
-        color="#FFC72C",
-        linewidth=2,
-        markersize=6,
-        label="YOLOv8"
-    )
+
+def plot_panel(ax, v8_time, v8_f1, v26_time, v26_f1, title, y_min, y_max):
+    """Draw one subplot panel with both model families."""
+    # v26
+    if v26_time and v26_f1:
+        ax.plot(v26_time, v26_f1, "-o", color="#033C5A", linewidth=2, markersize=6, label="YOLOv26")
+        for i, s in enumerate(SIZES):
+            ax.annotate(SIZE_MARKERS[s], (v26_time[i], v26_f1[i]),
+                        textcoords="offset points", xytext=(6, 4), fontsize=9, color="#033C5A")
+
+    # v8
+    if v8_time and v8_f1:
+        ax.plot(v8_time, v8_f1, "--o", color="#FFC72C", linewidth=2, markersize=6, label="YOLOv8")
+        for i, s in enumerate(SIZES):
+            ax.annotate(SIZE_MARKERS[s], (v8_time[i], v8_f1[i]),
+                        textcoords="offset points", xytext=(6, -10), fontsize=9, color="#B8860B")
 
     ax.set_title(title, fontweight="bold")
-    ax.set_xlabel("Inference Time (ms)")
-    ax.set_ylabel("F1 Score (IoU = 0.5)")
-
-    # Tightened Y-axis
+    ax.set_xlabel("Avg Inference Time (ms)")
+    ax.set_ylabel("F1 Score")
     ax.set_ylim(y_min, y_max)
-
-    # Subtle grid
     ax.grid(True, linestyle="--", linewidth=0.5, alpha=0.4)
-
     ax.legend(loc="best", fontsize=9)
 
-    ax.set_facecolor("white")
-    ax.spines[:].set_color("black")
 
+def main():
+    results = load_results()
+    print(f"Loaded {len(results)} results\n")
+
+    # Determine y-axis ranges from data
+    scenarios = [
+        ("trafficcam", "low", "Light Traffic"),
+        ("trafficcam", "high", "Heavy Traffic"),
+        ("dawn", "high", "Bad Weather"),
+    ]
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+
+    for idx, (dataset, split, title) in enumerate(scenarios):
+        v8_t, v8_f1 = get_data(results, dataset, split, "yolov8")
+        v26_t, v26_f1 = get_data(results, dataset, split, "yolo26")
+
+        if v8_f1 is None and v26_f1 is None:
+            axes[idx].text(0.5, 0.5, f"No data for\n{dataset}/{split}",
+                           ha="center", va="center", transform=axes[idx].transAxes)
+            axes[idx].set_title(title, fontweight="bold")
+            continue
+
+        # Auto y-axis range with padding
+        all_f1 = [f for f in (v8_f1 or []) + (v26_f1 or []) if f is not None]
+        y_min = max(0, min(all_f1) - 0.05)
+        y_max = min(1.0, max(all_f1) + 0.05)
+
+        plot_panel(axes[idx], v8_t, v8_f1, v26_t, v26_f1, title, y_min, y_max)
+
+    plt.suptitle("F1 Score vs Inference Time — Model Scaling Analysis", fontweight="bold", y=1.02)
     plt.tight_layout()
 
-    plt.savefig(os.path.join(OUTPUT_DIR, filename + ".png"),
-                dpi=300, bbox_inches="tight")
-    plt.savefig(os.path.join(OUTPUT_DIR, filename + ".pdf"),
-                bbox_inches="tight")
-
+    for ext in ["png", "pdf"]:
+        path = os.path.join(OUTPUT_DIR, f"f1_vs_time_combined.{ext}")
+        plt.savefig(path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"Saved: {filename}.png and .pdf")
+    print(f"Saved: f1_vs_time_combined.png / .pdf → {OUTPUT_DIR}")
 
 
-# Generate Final Graphs
-
-plot_graph(
-    yolo26_time_low, yolo26_f1_low,
-    yolo8_time_low, yolo8_f1_low,
-    "Inference Time vs F1 Score (Low Complexity)",
-    "f1_vs_time_low",
-    0.70, 0.78
-)
-
-plot_graph(
-    yolo26_time_high, yolo26_f1_high,
-    yolo8_time_high, yolo8_f1_high,
-    "Inference Time vs F1 Score (High Complexity)",
-    "f1_vs_time_high",
-    0.38, 0.60
-)
-
+if __name__ == "__main__":
+    main()

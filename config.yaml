@@ -6,6 +6,11 @@ models:
     - yolov8s.pt
     - yolov8m.pt
     - yolov8l.pt
+  yolo26:
+    - yolo26n.pt
+    - yolo26s.pt
+    - yolo26m.pt
+    - yolo26l.pt
 
 datasets:
   trafficcam:
